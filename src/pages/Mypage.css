@@ -1,0 +1,262 @@
+.mypage-main {
+  box-sizing: border-box;
+  min-height: calc(100vh - 68px);
+  padding: 52px 24px 72px;
+  background: #f6f7fa;
+  color: #20243a;
+}
+
+.mypage-content {
+  width: min(820px, 100%);
+  margin: 0 auto;
+}
+
+.mypage-heading {
+  margin-bottom: 24px;
+}
+
+.mypage-heading h1 {
+  margin: 0;
+  color: #20243a;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+
+.mypage-heading__description {
+  margin: 8px 0 0;
+  color: #747b8f;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.mypage-card {
+  box-sizing: border-box;
+  padding: 36px 40px;
+  border: 1px solid #e3e5eb;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(31 39 71 / 5%);
+}
+
+.mypage-section__heading {
+  margin-bottom: 22px;
+}
+
+.mypage-section__heading h2 {
+  margin: 0;
+  color: #282d40;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.mypage-section__heading p {
+  margin: 6px 0 0;
+  color: #81879a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mypage-profile-fields,
+.mypage-password-form {
+  display: flex;
+  max-width: 560px;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.mypage-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mypage-field__label {
+  color: #3b4053;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.mypage-value {
+  box-sizing: border-box;
+  width: 100%;
+  height: 48px;
+  padding: 0 13px;
+  border: 1px solid #d7dae3;
+  border-radius: 7px;
+  background: #fff;
+  color: #292e40;
+  font: inherit;
+  font-size: 15px;
+}
+
+.mypage-value[readonly] {
+  background: #f8f9fb;
+  color: #51576a;
+}
+
+.mypage-value:focus {
+  border-color: #6558e8;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgb(101 88 232 / 11%);
+}
+
+.mypage-section--password {
+  margin-top: 36px;
+  padding-top: 32px;
+  border-top: 1px solid #e8e9ee;
+}
+
+.mypage-section--danger {
+  margin-top: 36px;
+  padding-top: 32px;
+  border-top: 1px solid #e8e9ee;
+}
+
+.mypage-delete-form {
+  display: flex;
+  max-width: 560px;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.mypage-delete-error {
+  margin: 0;
+  color: #b33d52;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mypage-delete-submit {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid #c53c51;
+  border-radius: 7px;
+  background: #c53c51;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.mypage-delete-submit:hover {
+  border-color: #a92c40;
+  background: #a92c40;
+}
+
+.mypage-delete-submit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.mypage-delete-submit:focus-visible {
+  outline: 3px solid rgb(197 60 81 / 28%);
+  outline-offset: 2px;
+}
+
+.mypage-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.mypage-message {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mypage-message:empty {
+  display: none;
+}
+
+.mypage-message--error {
+  color: #b33d52;
+}
+
+.mypage-message--info {
+  color: #737991;
+}
+
+.mypage-submit {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid #6558e8;
+  border-radius: 7px;
+  background: #6558e8;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.mypage-submit:hover {
+  border-color: #5144d2;
+  background: #5144d2;
+}
+
+.mypage-submit:disabled {
+  border-color: #aaa6db;
+  background: #aaa6db;
+  cursor: wait;
+}
+
+.mypage-submit:focus-visible {
+  outline: 3px solid rgb(101 88 232 / 30%);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1250px) {
+  .mypage-main {
+    min-height: calc(100vh - 60px);
+  }
+}
+
+@media (max-width: 600px) {
+  .mypage-main {
+    padding: 36px 16px 52px;
+  }
+
+  .mypage-heading h1 {
+    font-size: 25px;
+  }
+
+  .mypage-card {
+    padding: 26px 20px;
+    border-radius: 11px;
+  }
+
+  .mypage-section--password {
+    margin-top: 28px;
+    padding-top: 26px;
+  }
+
+  .mypage-section--danger {
+    margin-top: 28px;
+    padding-top: 26px;
+  }
+
+  .mypage-form-actions {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+
+  .mypage-submit {
+    width: 100%;
+  }
+
+  .mypage-delete-submit {
+    width: 100%;
+  }
+}
