@@ -2,7 +2,7 @@
 
 ## Supabase에 적용하기
 
-현재 Linkit 프로젝트에는 기존 테이블과 설명 필수 정책이 이미 있습니다. SQL Editor에서 **[20261216000000_multi_link_shares.sql](../supabase/migrations/20261216000000_multi_link_shares.sql) 하나만** 실행합니다.
+다중 공유가 이미 설정된 프로젝트는 SQL Editor에서 **[20261216010000_ignore_trailing_link_slashes.sql](../supabase/migrations/20261216010000_ignore_trailing_link_slashes.sql)**만 실행합니다. 다중 공유를 처음 설정할 때는 [다중 링크 공유 SQL](../supabase/migrations/20261216000000_multi_link_shares.sql)을 먼저 실행합니다.
 
 1. Supabase Dashboard에서 Linkit 프로젝트를 선택하고 **SQL Editor → New query**를 엽니다.
 2. 위 파일의 첫 줄부터 마지막 `commit;`까지 전부 붙여 넣고 **Run**을 누릅니다. 실행 중 오류가 나면 변경 전체가 취소됩니다.
@@ -26,8 +26,9 @@ select
 2. [기존 공유 코드와 조회 횟수 제한](../supabase/migrations/20261116_create_link_shares.sql)
 3. [설명 필수 및 태그 선택 정책](../supabase/migrations/20261214000000_require_link_description_allow_empty_tags.sql)
 4. [다중 링크 공유](../supabase/migrations/20261216000000_multi_link_shares.sql)
+5. [주소 끝의 슬래시를 무시하는 중복 검사](../supabase/migrations/20261216010000_ignore_trailing_link_slashes.sql)
 
-기존 공유 SQL은 예전 함수를 다시 정의하므로 다중 공유 SQL이 마지막에 와야 합니다.
+각 SQL이 공유 함수를 다시 정의하므로 위 순서대로 실행합니다.
 
 ## 발표용 시연
 
@@ -66,6 +67,6 @@ const ids = visibleLinks.slice(0, MAX_SHARED_LINKS).map((link) => link.id)
 
 ### 중복이나 일부 저장은 어떻게 막나요?
 
-[불러오기 모달](../src/components/LinkImportDialog.jsx)은 이미 저장된 URL을 제외하고, 한 목록 안에서 같은 URL은 처음 한 번만 선택할 수 있게 합니다. URL은 앞뒤 공백을 없앤 문자열로 비교합니다. 설명이 빈 경우 직접 입력한 값을 저장합니다.
+[불러오기 모달](../src/components/LinkImportDialog.jsx)은 이미 저장된 URL을 제외하고, 한 목록 안에서 같은 URL은 처음 한 번만 선택할 수 있게 합니다. 일반 추가·수정과 공유 불러오기 모두 비교할 때만 앞뒤 공백과 맨 끝의 `/`를 제거합니다. 예를 들어 `https://example.com`과 `https://example.com/`은 같은 주소로 봅니다. 설명이 빈 경우 직접 입력한 값을 저장합니다.
 
 `get_link_share`가 미리보기와 함께 돌려준 `import_token`은 같은 코드가 만료 후 재발급되더라도 다른 묶음을 잘못 가져오지 않도록 합니다. `import_link_share`는 이 번호와 만료일을 확인하고 같은 사용자의 가져오기 요청을 순서대로 처리합니다. 저장 직전 중복을 다시 확인하고, 선택한 카드들을 한 번의 `INSERT`로 저장합니다. 저장한 개수가 요청한 개수와 다르면 오류를 내고 전부 되돌립니다. 이처럼 모두 성공하거나 모두 취소되는 성질을 **원자성**이라고 합니다.

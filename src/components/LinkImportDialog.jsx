@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../auth/supabase'
 import { getLinkShareErrorMessage, parseLinkShareCode, prepareSharedLinks } from '../lib/linkShareCode'
 
-function LinkImportDialog({ onClose, onImported }) {
+function LinkImportDialog({ savedLinks, onClose, onImported }) {
   const dialogRef = useRef(null)
   const [code, setCode] = useState('')
   const [token, setToken] = useState('')
@@ -49,7 +49,7 @@ function LinkImportDialog({ onClose, onImported }) {
   async function preview() {
     const { data, error } = await supabase.rpc('get_link_share', { p_code: parseLinkShareCode(code) })
     if (error) throw error
-    const cards = prepareSharedLinks(data)
+    const cards = prepareSharedLinks(data, savedLinks)
     if (!data.import_token) throw new Error('공유 기능 설정이 필요해요. 잠시 후 다시 시도해 주세요.')
     setToken(data.import_token)
     setItems(cards)

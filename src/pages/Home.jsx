@@ -9,6 +9,8 @@ import {
   copyShareCode,
   createLinkShareCode,
   getLinkShareErrorMessage,
+  linkComparisonKey,
+  linkComparisonPattern,
   MAX_CATEGORY_LENGTH,
   MAX_LINK_TAG_LENGTH,
   MAX_LINK_TAGS,
@@ -197,12 +199,13 @@ function Home() {
     )),
     [gridColumnCount, visibleLinks],
   )
-  // 공유 링크와 같은 기준으로 앞뒤 공백만 제거하고, 검색 필터와 무관하게 검사합니다.
+  // 검색 필터와 무관하게 검사하고, 수정 중인 카드 자신의 주소는 제외합니다.
   const enteredUrl = formValues.link.trim()
-  const checkUrl = isAddDialogOpen && enteredUrl !== '' && enteredUrl !== editingLink?.link.trim()
+  const urlKey = linkComparisonKey(enteredUrl)
+  const checkUrl = isAddDialogOpen && urlKey !== '' && (!editingLink || urlKey !== linkComparisonKey(editingLink.link))
   const duplicate = checkUrl
     ? links.find((item) => item.user_id === user.id && item.id !== editingLink?.id
-      && item.link.trim() === enteredUrl) ?? serverDuplicate
+      && linkComparisonKey(item.link) === urlKey) ?? serverDuplicate
     : null
 
   const formTags = parseTags(formValues.tags)
@@ -319,7 +322,7 @@ function Home() {
         let lookup = supabase.from('links')
           .select('title, category')
           .eq('user_id', user.id)
-          .eq('link', values.link)
+          .regexMatch('link', linkComparisonPattern(urlKey))
         if (editingLink) lookup = lookup.neq('id', editingLink.id)
         const { data: match, error: lookupError } = await lookup.limit(1).maybeSingle()
         if (lookupError) throw lookupError
@@ -814,7 +817,7 @@ function Home() {
       </dialog>
 
       {isImportDialogOpen && (
-        <LinkImportDialog onClose={() => setIsImportDialogOpen(false)} onImported={handleImported} />
+        <LinkImportDialog savedLinks={links} onClose={() => setIsImportDialogOpen(false)} onImported={handleImported} />
       )}
       {shareResult && (
         <LinkShareDialog {...shareResult} onClose={() => setShareResult(null)} />

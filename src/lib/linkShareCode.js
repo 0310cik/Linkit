@@ -5,6 +5,17 @@ export const MAX_LINK_TAG_LENGTH = 10
 export const MAX_CATEGORY_LENGTH = 7
 export const MAX_SHARED_LINKS = 10
 
+// 저장할 주소는 그대로 두고, 중복을 비교할 때만 끝의 슬래시를 뺍니다.
+export function linkComparisonKey(url) {
+  return url.trim().replace(/\/+$/, '')
+}
+
+export function linkComparisonPattern(key) {
+  // 주소 속 점과 물음표 등이 정규식 기호로 해석되지 않도록 합니다.
+  const literal = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return `^[[:space:]]*${literal}/*[[:space:]]*$`
+}
+
 export function createLinkShareCode() {
   if (!globalThis.crypto?.getRandomValues) {
     throw new Error('보안 코드 생성을 지원하지 않는 브라우저예요.')
@@ -91,7 +102,7 @@ export function getLinkShareErrorMessage(error) {
   return '공유 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
 }
 
-export function prepareSharedLinks(data) {
+export function prepareSharedLinks(data, savedLinks = []) {
   if (data?.error === 'rate_limited') {
     throw new Error('코드 확인 요청이 너무 많아요. 1분 뒤 다시 시도해 주세요.')
   }
@@ -104,13 +115,15 @@ export function prepareSharedLinks(data) {
   if (!Array.isArray(items) || !items.length || items.length > MAX_SHARED_LINKS) {
     throw new Error('공유 목록을 읽을 수 없어요.')
   }
+  const saved = new Set(savedLinks.map((item) => linkComparisonKey(item.link)))
   const seen = new Set()
   return items.map((item, index) => {
     const card = validateSharedLink(item)
-    const reason = item.already_saved
+    const key = linkComparisonKey(card.link)
+    const reason = item.already_saved || saved.has(key)
       ? '이미 저장된 링크'
-      : seen.has(card.link) ? '공유 목록 내 중복 링크' : ''
-    seen.add(card.link)
+      : seen.has(key) ? '공유 목록 내 중복 링크' : ''
+    seen.add(key)
     return { ...card, position: index + 1, reason, selected: !reason, description: '' }
   })
 }
