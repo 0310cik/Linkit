@@ -12,8 +12,8 @@ create table if not exists public.links (
       char_length(btrim(link)) between 8 and 2048
       and link ~* '^https?://'
     ),
-  text text not null default ''
-    check (char_length(text) <= 2000),
+  text text not null
+    check (text ~ '[^[:space:]]' and char_length(text) <= 2000),
   category text not null default '기타'
     check (char_length(btrim(category)) between 1 and 50),
   tags text[] not null default '{}'::text[]

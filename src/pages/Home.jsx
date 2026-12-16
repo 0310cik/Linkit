@@ -22,6 +22,16 @@ const EMPTY_FORM = {
   tags: '',
 }
 
+function linkFormValues(link) {
+  return {
+    title: link.title,
+    link: link.link,
+    description: link.text || '',
+    category: link.category || '기타',
+    tags: (link.tags || []).join(' '),
+  }
+}
+
 function toLinkCard(record) {
   return record
 }
@@ -215,9 +225,9 @@ function Home() {
     setBusyLinkIds(nextIds)
   }
 
-  function openAddDialog() {
+  function openAddDialog(values = EMPTY_FORM) {
     setEditingLink(null)
-    setFormValues({ ...EMPTY_FORM })
+    setFormValues({ ...values })
     setDialogError('')
     setError('')
     setNotice('')
@@ -226,13 +236,7 @@ function Home() {
 
   function openEditDialog(link) {
     setEditingLink(link)
-    setFormValues({
-      title: link.title,
-      link: link.link,
-      description: link.text || '',
-      category: link.category || '기타',
-      tags: (link.tags || []).join(' '),
-    })
+    setFormValues(linkFormValues(link))
     setDialogError('')
     setError('')
     setNotice('')
@@ -293,6 +297,13 @@ function Home() {
   async function importLinkFromCode() {
     if (!importPreview || importing) return
 
+    if (!importPreview.text.trim()) {
+      closeImportDialog()
+      openAddDialog(linkFormValues(importPreview))
+      setDialogError('이 링크를 저장하려면 설명을 입력해 주세요.')
+      return
+    }
+
     setImporting(true)
     setImportError('')
     try {
@@ -328,6 +339,11 @@ function Home() {
       text: formValues.description.trim(),
       category: formValues.category.trim() || '기타',
       tags: parseTags(formValues.tags),
+    }
+
+    if (!values.text) {
+      setDialogError('설명을 입력해 주세요.')
+      return
     }
 
     if (Array.from(values.category).length > MAX_CATEGORY_LENGTH) {
@@ -599,7 +615,7 @@ function Home() {
             <button
               className="home-add-button"
               type="button"
-              onClick={openAddDialog}
+              onClick={() => openAddDialog()}
             >
               <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <path d="M10 4v12M4 10h12" />
@@ -716,6 +732,7 @@ function Home() {
               value={formValues.description}
               onChange={(event) => setFormValues((current) => ({ ...current, description: event.target.value }))}
               disabled={saving}
+              required
             />
           </label>
           <label className="link-add-form__field">
@@ -737,7 +754,7 @@ function Home() {
             </datalist>
           </label>
           <label className="link-add-form__field">
-            <span>태그</span>
+            <span>태그 (선택)</span>
             <input
               name="tags"
               type="text"
