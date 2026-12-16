@@ -661,6 +661,20 @@
   cursor: wait;
 }
 
+.link-add-form__field .link-add-form__duplicate {
+  color: #a4263f;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.link-add-form__field input[aria-invalid="true"] {
+  border-color: #c43c55;
+}
+
+.link-add-form:has(.link-add-form__duplicate) .link-add-form__submit:disabled {
+  cursor: not-allowed;
+}
+
 .link-add-form__cancel {
   background: #fff;
   color: #555b6e;

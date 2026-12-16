@@ -88,6 +88,7 @@ function Home() {
   const [formValues, setFormValues] = useState({ ...EMPTY_FORM })
   const [saving, setSaving] = useState(false)
   const [dialogError, setDialogError] = useState('')
+  const [serverDuplicate, setServerDuplicate] = useState(null)
   const [busyLinkIds, setBusyLinkIds] = useState(() => new Set())
   const busyLinkIdsRef = useRef(new Set())
   const addDialogRef = useRef(null)
@@ -196,6 +197,14 @@ function Home() {
     )),
     [gridColumnCount, visibleLinks],
   )
+  // 공유 링크와 같은 기준으로 앞뒤 공백만 제거하고, 검색 필터와 무관하게 검사합니다.
+  const enteredUrl = formValues.link.trim()
+  const checkUrl = isAddDialogOpen && enteredUrl !== '' && enteredUrl !== editingLink?.link.trim()
+  const duplicate = checkUrl
+    ? links.find((item) => item.user_id === user.id && item.id !== editingLink?.id
+      && item.link.trim() === enteredUrl) ?? serverDuplicate
+    : null
+
   const formTags = parseTags(formValues.tags)
   const formTagCount = formTags.length
   const hasOverlongTag = formTags.some((tag) => Array.from(tag).length > MAX_LINK_TAG_LENGTH)
@@ -209,6 +218,7 @@ function Home() {
   }
 
   function openAddDialog(values = EMPTY_FORM) {
+    setServerDuplicate(null)
     setEditingLink(null)
     setFormValues({ ...values })
     setDialogError('')
@@ -218,6 +228,7 @@ function Home() {
   }
 
   function openEditDialog(link) {
+    setServerDuplicate(null)
     setEditingLink(link)
     setFormValues(linkFormValues(link))
     setDialogError('')
@@ -270,11 +281,11 @@ function Home() {
 
   async function saveLink(event) {
     event.preventDefault()
-    if (saving) return
+    if (saving || duplicate) return
 
     const values = {
       title: formValues.title.trim(),
-      link: formValues.link.trim(),
+      link: enteredUrl,
       text: formValues.description.trim(),
       category: formValues.category.trim() || '기타',
       tags: parseTags(formValues.tags),
@@ -303,6 +314,21 @@ function Home() {
     setSaving(true)
     setDialogError('')
     try {
+      // 다른 탭에서 저장한 링크나 아직 화면에 없는 링크도 저장 직전에 확인합니다.
+      if (checkUrl) {
+        let lookup = supabase.from('links')
+          .select('title, category')
+          .eq('user_id', user.id)
+          .eq('link', values.link)
+        if (editingLink) lookup = lookup.neq('id', editingLink.id)
+        const { data: match, error: lookupError } = await lookup.limit(1).maybeSingle()
+        if (lookupError) throw lookupError
+        if (match) {
+          setServerDuplicate(match)
+          return
+        }
+      }
+
       const request = editingLink
         ? supabase.from('links')
           .update(values)
@@ -690,10 +716,21 @@ function Home() {
               maxLength={2048}
               placeholder="https://example.com"
               value={formValues.link}
-              onChange={(event) => setFormValues((current) => ({ ...current, link: event.target.value }))}
+              onChange={(event) => {
+                const link = event.target.value
+                setServerDuplicate(null)
+                setFormValues((current) => ({ ...current, link }))
+              }}
+              aria-invalid={Boolean(duplicate)}
+              aria-describedby={duplicate ? 'link-duplicate-warning' : undefined}
               disabled={saving}
               required
             />
+            {duplicate && (
+              <small id="link-duplicate-warning" className="link-add-form__duplicate" role="alert">
+                이미 저장된 링크예요. {duplicate.category || '기타'} · {duplicate.title}
+              </small>
+            )}
           </label>
           <label className="link-add-form__field">
             <span>설명</span>
@@ -769,7 +806,7 @@ function Home() {
             >
               취소
             </button>
-            <button className="link-add-form__submit" type="submit" disabled={saving}>
+            <button className="link-add-form__submit" type="submit" disabled={saving || Boolean(duplicate)}>
               {saving ? '저장 중…' : editingLink ? '수정 저장' : '올리기'}
             </button>
           </div>
