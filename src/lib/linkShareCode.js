@@ -3,6 +3,7 @@ const CODE_LENGTH = 6
 export const MAX_LINK_TAGS = 4
 export const MAX_LINK_TAG_LENGTH = 10
 export const MAX_CATEGORY_LENGTH = 7
+export const MAX_SHARED_LINKS = 10
 
 export function createLinkShareCode() {
   if (!globalThis.crypto?.getRandomValues) {
@@ -29,6 +30,15 @@ export function parseLinkShareCode(value) {
     throw new Error('영문자와 숫자로 된 6자리 코드를 입력해 주세요.')
   }
   return code
+}
+
+export async function copyShareCode(code) {
+  try {
+    await navigator.clipboard.writeText(code)
+    return 'copied'
+  } catch {
+    return 'manual'
+  }
 }
 
 export function validateSharedLink(payload) {
@@ -65,4 +75,42 @@ export function validateSharedLink(payload) {
   }
 
   return { title, link, text, category, tags }
+}
+
+export function getLinkShareErrorMessage(error) {
+  if (['PGRST202', 'PGRST205', '42P01', '42883'].includes(error?.code)) {
+    return '공유 기능 설정이 필요해요. 잠시 후 다시 시도해 주세요.'
+  }
+  if (error?.code === '42501') return '다시 로그인한 뒤 시도해 주세요.'
+  if (['23514', '23502'].includes(error?.code)) return '링크의 설명, 카테고리와 태그를 확인해 주세요.'
+  if (error?.code === '23505') return '공유 코드가 겹쳤어요. 다시 시도해 주세요.'
+  if (/fetch|network|timeout|load failed/i.test(error?.message || '')) {
+    return '네트워크 연결을 확인한 뒤 다시 시도해 주세요.'
+  }
+  if (error?.code === '22023' || error instanceof Error) return error.message
+  return '공유 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
+}
+
+export function prepareSharedLinks(data) {
+  if (data?.error === 'rate_limited') {
+    throw new Error('코드 확인 요청이 너무 많아요. 1분 뒤 다시 시도해 주세요.')
+  }
+  if (data?.error === 'not_found') {
+    throw new Error('코드가 올바르지 않거나 만료되었어요. 공유받은 코드를 다시 확인해 주세요.')
+  }
+
+  // 단일 카드도 배열로 감싸면 미리보기와 중복 검사를 같이 처리할 수 있어요.
+  const items = data?.items ?? [data]
+  if (!Array.isArray(items) || !items.length || items.length > MAX_SHARED_LINKS) {
+    throw new Error('공유 목록을 읽을 수 없어요.')
+  }
+  const seen = new Set()
+  return items.map((item, index) => {
+    const card = validateSharedLink(item)
+    const reason = item.already_saved
+      ? '이미 저장된 링크'
+      : seen.has(card.link) ? '공유 목록 내 중복 링크' : ''
+    seen.add(card.link)
+    return { ...card, position: index + 1, reason, selected: !reason, description: '' }
+  })
 }

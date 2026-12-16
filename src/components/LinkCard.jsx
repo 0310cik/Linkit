@@ -48,6 +48,9 @@ function LinkCard({
   onShare,
   onEdit,
   onDelete,
+  onSelect,
+  selected,
+  sharing,
   favoriteDisabled = false,
   actionsDisabled = false,
 }) {
@@ -58,6 +61,18 @@ function LinkCard({
   const rawTags = Array.isArray(tags) ? tags : tags ? [tags] : tag ? [tag] : []
   const tagList = rawTags.slice(0, 4)
   const savedAt = created_at ?? createdAt
+  const cardClasses = [
+    'link-card',
+    expanded && 'link-card--expanded',
+    onSelect && 'link-card--selectable',
+    selected && 'link-card--selected',
+  ].filter(Boolean).join(' ')
+
+  function selectCard(event) {
+    // 버튼, 주소, 체크박스는 각자의 클릭만 처리해서 두 번 선택되지 않게 합니다.
+    if (event.target.closest('button, a, input, label')) return
+    onSelect(id)
+  }
 
   function toggleFavorite(event) {
     event.stopPropagation()
@@ -83,13 +98,24 @@ function LinkCard({
 
   return (
     <article
-      className={`link-card${expanded ? ' link-card--expanded' : ''}`}
+      className={cardClasses}
+      onClick={onSelect ? selectCard : undefined}
       data-id={id}
       data-user-id={user_id}
       aria-label={title || '저장한 링크'}
     >
       <header className="link-card__header">
         <div className="link-card__title-wrap">
+          {onSelect && (
+            <input
+              className="link-card__checkbox"
+              type="checkbox"
+              aria-label={`${title} 선택`}
+              checked={selected}
+              disabled={sharing}
+              onChange={() => onSelect(id)}
+            />
+          )}
           <span className="link-card__favicon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <path d="m9.4 14.6 5.2-5.2M7.1 16.9l-1.4 1.4a4 4 0 0 1-5.7-5.7l4.2-4.2a4 4 0 0 1 5.7 0M16.9 7.1l1.4-1.4a4 4 0 0 1 5.7 5.7l-4.2 4.2a4 4 0 0 1-5.7 0" />
@@ -184,7 +210,7 @@ function LinkCard({
                     disabled={actionsDisabled}
                     onClick={(event) => runAction(event, onShare)}
                   >
-                    공유
+                    {sharing && !onSelect ? '공유 중…' : '공유'}
                   </button>
                   <button
                     className="link-card__action--edit"

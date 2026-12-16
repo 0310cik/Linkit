@@ -65,6 +65,37 @@
   color: #6558e8;
 }
 
+.link-card--selectable {
+  cursor: pointer;
+}
+
+/* 아이콘 자리를 그대로 써서 제목과 카드 크기가 움직이지 않게 합니다. */
+.link-card--selectable .link-card__favicon {
+  display: none;
+}
+
+.link-card__checkbox {
+  flex: 0 0 23px;
+  width: 23px;
+  height: 23px;
+  margin: 0;
+  accent-color: #6558e8;
+  cursor: pointer;
+}
+
+.link-card--selected,
+.link-card--selected:hover {
+  border-color: #6558e8;
+  outline: 1px solid #6558e8;
+  background: #f4f2ff;
+}
+
+.link-card--selected .link-card__header,
+.link-card--selected .link-card__footer {
+  background: #ebe8ff;
+  border-color: #dcd7ff;
+}
+
 .link-card__favicon svg {
   width: 15px;
   height: 15px;
@@ -235,6 +266,11 @@
   min-height: 44px;
   align-items: center;
   padding: 0;
+}
+
+.link-card.link-card--selectable .link-card__expand-space {
+  width: min(100%, 120px);
+  margin-inline: auto;
 }
 
 .link-card__expand-space span,
@@ -434,6 +470,10 @@
 .link-card__optional-actions button:disabled {
   opacity: 0.6;
   cursor: wait;
+}
+
+.link-card--selectable .link-card__optional-actions button:disabled {
+  cursor: not-allowed;
 }
 
 .link-card__optional-actions button:active {

@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Header from '../components/Header'
 import LinkCard from '../components/LinkCard'
+import LinkImportDialog from '../components/LinkImportDialog'
+import LinkShareDialog from '../components/LinkShareDialog'
 import { useAuth } from '../auth/AuthContext'
 import { supabase } from '../auth/supabase'
 import {
+  copyShareCode,
   createLinkShareCode,
+  getLinkShareErrorMessage,
   MAX_CATEGORY_LENGTH,
   MAX_LINK_TAG_LENGTH,
   MAX_LINK_TAGS,
-  parseLinkShareCode,
-  validateSharedLink,
+  MAX_SHARED_LINKS,
 } from '../lib/linkShareCode'
 import './Home.css'
 
@@ -50,16 +53,6 @@ function getLinkErrorMessage(error) {
   return message || '링크를 처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
 }
 
-function getLinkShareErrorMessage(error) {
-  if (
-    ['PGRST202', 'PGRST205', '42P01', '42883'].includes(error?.code)
-    || /link_shares|create_link_share|get_link_share/i.test(error?.message || '')
-  ) {
-    return 'Supabase에 공유 코드 설정이 없습니다. supabase/migrations/20261116_create_link_shares.sql을 SQL Editor에서 실행해 주세요.'
-  }
-  return error?.message || '공유 코드를 처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
-}
-
 function parseTags(value) {
   return [...new Set(
     value
@@ -87,11 +80,10 @@ function Home() {
   })
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
-  const [importCode, setImportCode] = useState('')
-  const [importPreview, setImportPreview] = useState(null)
-  const [importError, setImportError] = useState('')
-  const [checkingImportCode, setCheckingImportCode] = useState(false)
-  const [importing, setImporting] = useState(false)
+  // null은 일반 모드, 빈 배열은 아직 카드를 고르지 않은 선택 모드입니다.
+  const [selectedIds, setSelectedIds] = useState(null)
+  const [sharing, setSharing] = useState(false)
+  const [shareResult, setShareResult] = useState(null)
   const [editingLink, setEditingLink] = useState(null)
   const [formValues, setFormValues] = useState({ ...EMPTY_FORM })
   const [saving, setSaving] = useState(false)
@@ -99,7 +91,6 @@ function Home() {
   const [busyLinkIds, setBusyLinkIds] = useState(() => new Set())
   const busyLinkIdsRef = useRef(new Set())
   const addDialogRef = useRef(null)
-  const importDialogRef = useRef(null)
   const categoryRef = useRef(null)
   const categoryTriggerRef = useRef(null)
 
@@ -144,14 +135,6 @@ function Home() {
     if (isAddDialogOpen && !dialog.open) dialog.showModal()
     if (!isAddDialogOpen && dialog.open) dialog.close()
   }, [isAddDialogOpen])
-
-  useEffect(() => {
-    const dialog = importDialogRef.current
-    if (!dialog) return
-
-    if (isImportDialogOpen && !dialog.open) dialog.showModal()
-    if (!isImportDialogOpen && dialog.open) dialog.close()
-  }, [isImportDialogOpen])
 
   useEffect(() => {
     function closeCategoryOnOutsideClick(event) {
@@ -251,82 +234,38 @@ function Home() {
     setDialogError('')
   }
 
-  function openImportDialog() {
-    setImportCode('')
-    setImportPreview(null)
-    setImportError('')
-    setError('')
-    setNotice('')
-    setIsImportDialogOpen(true)
-  }
-
-  function closeImportDialog() {
-    if (checkingImportCode || importing) return
+  function handleImported(rows) {
+    setLinks((current) => [...rows, ...current])
+    setSortMode('latest')
+    setSelectedCategory('all')
+    setSearchQuery('')
     setIsImportDialogOpen(false)
-    setImportCode('')
-    setImportPreview(null)
-    setImportError('')
+    setNotice(`링크 ${rows.length}개를 내 목록에 추가했어요.`)
   }
 
-  async function previewImportCode() {
-    setImportError('')
-    setImportPreview(null)
-    try {
-      const code = parseLinkShareCode(importCode)
-      setCheckingImportCode(true)
-      const { data, error: lookupError } = await supabase.rpc('get_link_share', {
-        p_code: code,
-      })
-      if (lookupError) throw lookupError
-      if (data?.error === 'rate_limited') {
-        setImportError('코드 확인 요청이 너무 많아요. 1분 뒤 다시 시도해 주세요.')
-        return
-      }
-      if (data?.error === 'not_found') {
-        setImportError('코드가 올바르지 않거나 만료되었어요. 공유받은 코드를 다시 확인해 주세요.')
-        return
-      }
-      setImportPreview(validateSharedLink(data))
-    } catch (parseError) {
-      setImportError(parseError?.code ? getLinkShareErrorMessage(parseError) : parseError.message)
-    } finally {
-      setCheckingImportCode(false)
+  function changeSelection(ids, message = '') {
+    setSelectedIds(ids)
+    setError('')
+    setNotice(message)
+  }
+
+  function toggleSelected(id) {
+    if (!selectedIds || sharing) return
+    if (selectedIds.includes(id)) {
+      changeSelection(selectedIds.filter((selectedId) => selectedId !== id))
+    } else if (selectedIds.length === MAX_SHARED_LINKS) {
+      setError(`링크는 최대 ${MAX_SHARED_LINKS}개까지 선택할 수 있어요.`)
+      setNotice('')
+    } else {
+      changeSelection([...selectedIds, id])
     }
   }
 
-  async function importLinkFromCode() {
-    if (!importPreview || importing) return
-
-    if (!importPreview.text.trim()) {
-      closeImportDialog()
-      openAddDialog(linkFormValues(importPreview))
-      setDialogError('이 링크를 저장하려면 설명을 입력해 주세요.')
-      return
-    }
-
-    setImporting(true)
-    setImportError('')
-    try {
-      const { data, error: insertError } = await supabase.from('links')
-        .insert({ ...importPreview, user_id: user.id, favorite: false })
-        .select(LINK_FIELDS)
-        .single()
-      if (insertError) throw insertError
-
-      const importedLink = toLinkCard(data)
-      setLinks((currentLinks) => [importedLink, ...currentLinks])
-      setSortMode('latest')
-      setSelectedCategory('all')
-      setSearchQuery('')
-      setIsImportDialogOpen(false)
-      setImportCode('')
-      setImportPreview(null)
-      setNotice('카드를 내 링크 목록에 추가했어요.')
-    } catch (insertError) {
-      setImportError(getLinkShareErrorMessage(insertError))
-    } finally {
-      setImporting(false)
-    }
+  function selectVisibleLinks() {
+    // 검색과 정렬을 마친 목록에서 화면 순서대로 고릅니다.
+    const ids = visibleLinks.slice(0, MAX_SHARED_LINKS).map((link) => link.id)
+    changeSelection(ids, visibleLinks.length > MAX_SHARED_LINKS
+      ? `현재 목록의 앞 ${MAX_SHARED_LINKS}개만 선택했어요.` : '')
   }
 
   async function saveLink(event) {
@@ -467,43 +406,36 @@ function Home() {
     }
   }
 
-  async function shareLink(link) {
+  async function shareLinks(ids) {
+    if (!ids.length || sharing) return
+    setSharing(true)
     setError('')
     setNotice('')
-
     try {
-      const shareValues = {
-        p_title: link.title,
-        p_link: link.link,
-        p_text: link.text || '',
-        p_category: link.category || '기타',
-        p_tags: Array.isArray(link.tags) ? link.tags.slice(0, MAX_LINK_TAGS) : [],
-      }
-
-      let code = ''
-      let saved = false
+      // 코드가 이미 쓰였다면 새 코드를 만들어 최대 다섯 번 시도합니다.
       for (let attempt = 0; attempt < 5; attempt += 1) {
-        code = createLinkShareCode()
-        const { error: saveError } = await supabase.rpc('create_link_share', {
-          ...shareValues,
+        const code = createLinkShareCode()
+        const { error } = await supabase.rpc('create_link_share_batch', {
           p_code: code,
+          p_link_ids: ids,
         })
-        if (!saveError) {
-          saved = true
-          break
+        if (!error) {
+          setSelectedIds(null)
+          setShareResult({ code, count: ids.length, copyResult: copyShareCode(code) })
+          return
         }
-        if (saveError.code !== '23505' || attempt === 4) throw saveError
+        if (error.code !== '23505' || attempt === 4) throw error
       }
-      if (!saved) throw new Error('공유 코드를 만들지 못했어요.')
-
-      await navigator.clipboard.writeText(code)
-      setNotice('6자리 공유 코드를 복사했어요. 다른 계정의 링크 불러오기에 입력하세요.')
     } catch (shareError) {
-      setError(shareError?.code
-        ? getLinkShareErrorMessage(shareError)
-        : '공유 코드를 만들거나 복사하지 못했어요. 클립보드 권한을 확인해 주세요.')
+      setError(getLinkShareErrorMessage(shareError))
+    } finally {
+      setSharing(false)
     }
   }
+
+  const hiddenCount = selectedIds
+    ? selectedIds.length - visibleLinks.filter((link) => selectedIds.includes(link.id)).length
+    : 0
 
   return (
     <>
@@ -600,29 +532,67 @@ function Home() {
             </div>
           </div>
 
-          <div className="home-toolbar__actions">
-            <button
-              className="home-import-button"
-              type="button"
-              onClick={openImportDialog}
-              disabled={loading}
-            >
-              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M4 13v3h12v-3" />
-              </svg>
-              링크 불러오기
-            </button>
-            <button
-              className="home-add-button"
-              type="button"
-              onClick={() => openAddDialog()}
-            >
-              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M10 4v12M4 10h12" />
-              </svg>
-              링크 추가
-            </button>
-          </div>
+          {selectedIds ? (
+            <div className="home-toolbar__actions home-selection" role="group" aria-label="링크 다중 선택">
+              <strong aria-live="polite">
+                {selectedIds.length}/{MAX_SHARED_LINKS}개 선택
+                {hiddenCount > 0 && <small> (숨겨진 {hiddenCount}개 포함)</small>}
+              </strong>
+              <button className="home-import-button" type="button" disabled={sharing || !visibleLinks.length} onClick={selectVisibleLinks}>
+                전체 선택
+              </button>
+              <button className="home-import-button" type="button" disabled={sharing || !selectedIds.length} onClick={() => changeSelection([])}>
+                전체 선택 해제
+              </button>
+              <button className="home-add-button" type="button" disabled={sharing || !selectedIds.length} onClick={() => shareLinks(selectedIds)}>
+                {sharing ? '공유 중…' : '선택한 링크 공유하기'}
+              </button>
+              <button className="home-import-button home-selection__cancel" type="button" disabled={sharing} onClick={() => changeSelection(null)}>
+                선택 취소
+              </button>
+            </div>
+          ) : (
+            <div className="home-toolbar__actions">
+              <button
+                className="home-import-button"
+                type="button"
+                onClick={() => changeSelection([])}
+                disabled={loading || sharing || busyLinkIds.size > 0}
+              >
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <rect x="3" y="3" width="14" height="14" rx="3" />
+                  <path d="m6.5 10 2.5 2.5 4.5-5" />
+                </svg>
+                다중 선택
+              </button>
+              <button
+                className="home-import-button"
+                type="button"
+                onClick={() => {
+                  setError('')
+                  setNotice('')
+                  setIsImportDialogOpen(true)
+                }}
+                disabled={loading || sharing}
+              >
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M4 13v3h12v-3" />
+                </svg>
+                링크 불러오기
+              </button>
+              <button
+                className="home-add-button"
+                type="button"
+                onClick={() => openAddDialog()}
+                disabled={sharing}
+              >
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M10 4v12M4 10h12" />
+                </svg>
+                링크 추가
+              </button>
+            </div>
+          )}
         </section>
 
         {(error || notice) && (
@@ -649,11 +619,14 @@ function Home() {
                   <div className="home-link-grid__cell" key={link.id}>
                     <LinkCard
                       {...link}
-                      favoriteDisabled={busyLinkIds.has(link.id)}
-                      actionsDisabled={busyLinkIds.has(link.id)}
+                      selected={selectedIds?.includes(link.id)}
+                      onSelect={selectedIds ? toggleSelected : undefined}
+                      sharing={sharing}
+                      favoriteDisabled={busyLinkIds.has(link.id) || sharing}
+                      actionsDisabled={busyLinkIds.has(link.id) || Boolean(selectedIds) || sharing}
                       onFavoriteChange={(favorite) => handleFavoriteChange(link.id, favorite)}
                       onCopyLink={copyLink}
-                      onShare={shareLink}
+                      onShare={() => shareLinks([link.id])}
                       onEdit={openEditDialog}
                       onDelete={deleteLink}
                     />
@@ -803,102 +776,12 @@ function Home() {
         </form>
       </dialog>
 
-      <dialog
-        ref={importDialogRef}
-        className="link-add-dialog"
-        aria-labelledby="link-import-title"
-        onCancel={(event) => {
-          event.preventDefault()
-          closeImportDialog()
-        }}
-      >
-        <div className="link-add-dialog__header">
-          <div>
-            <h2 id="link-import-title">링크 불러오기</h2>
-            <p>다른 계정에서 받은 6자리 코드를 입력해 주세요.</p>
-          </div>
-          <button
-            className="link-add-dialog__close"
-            type="button"
-            aria-label="창 닫기"
-            disabled={checkingImportCode || importing}
-            onClick={closeImportDialog}
-          >
-            ×
-          </button>
-        </div>
-
-        <div className="link-import-content">
-          <label className="link-add-form__field">
-            <span>카드 코드</span>
-            <input
-              type="text"
-              maxLength={6}
-              autoCapitalize="characters"
-              autoComplete="off"
-              spellCheck="false"
-              value={importCode}
-              onChange={(event) => {
-                setImportCode(event.target.value.replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase())
-                setImportPreview(null)
-                setImportError('')
-              }}
-              placeholder="예: A1B2C3"
-              disabled={checkingImportCode || importing}
-              autoFocus
-            />
-            <small>코드는 암호화가 아닌 조회용 번호예요. 30일간 유효하며, 코드를 가진 로그인 사용자만 가져올 수 있어요.</small>
-          </label>
-
-          {importError && <p className="link-add-form__error" role="alert">{importError}</p>}
-
-          {importPreview && (
-            <article className="link-import-preview" aria-label="가져올 카드 미리보기">
-              <h3>{importPreview.title}</h3>
-              <a href={importPreview.link} target="_blank" rel="noreferrer">
-                {importPreview.link}
-              </a>
-              <p>{importPreview.text || '설명 없음'}</p>
-              <span className="link-import-preview__category">카테고리: {importPreview.category}</span>
-              {importPreview.tags.length > 0 && (
-                <div className="link-import-preview__tags">
-                  {importPreview.tags.map((tag) => <span key={tag}>{tag}</span>)}
-                </div>
-              )}
-            </article>
-          )}
-
-          <div className="link-add-form__actions">
-            <button
-              className="link-add-form__cancel"
-              type="button"
-              onClick={closeImportDialog}
-              disabled={checkingImportCode || importing}
-            >
-              취소
-            </button>
-            {importPreview ? (
-              <button
-                className="link-add-form__submit"
-                type="button"
-                onClick={importLinkFromCode}
-                disabled={importing}
-              >
-                {importing ? '추가 중…' : '내 링크에 추가'}
-              </button>
-            ) : (
-              <button
-                className="link-add-form__submit"
-                type="button"
-                onClick={previewImportCode}
-                disabled={checkingImportCode || importing || importCode.trim().length !== 6}
-              >
-                {checkingImportCode ? '확인 중…' : '코드 확인'}
-              </button>
-            )}
-          </div>
-        </div>
-      </dialog>
+      {isImportDialogOpen && (
+        <LinkImportDialog onClose={() => setIsImportDialogOpen(false)} onImported={handleImported} />
+      )}
+      {shareResult && (
+        <LinkShareDialog {...shareResult} onClose={() => setShareResult(null)} />
+      )}
     </>
   )
 }
